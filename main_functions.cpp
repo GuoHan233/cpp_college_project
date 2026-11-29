@@ -6,21 +6,16 @@
 
 using namespace std;
 
-//  Searches the team array recursively to find the index of the
-// player with the highest rating
 int findBestPlayerIndex(player team[], int n)
 {
   if (n == 1)
   {
     return 0;
   }
-
-  // Recursive find the best player index among the first n - 1 players
   int bestIdx = findBestPlayerIndex(team, n - 1);
-
   if (team[n - 1].rating > team[bestIdx].rating)
   {
-    return n - 1; 
+    return n - 1;
   }
   return bestIdx;
 }
@@ -217,8 +212,11 @@ void writingToFixturesOutputFile(string filename, const fixture Fixtures[],
 
   for (int i = 0; i < numFixtures; i++)
   {
-    outFile << Fixtures[i].fixture_id << "," << Fixtures[i].opponent << ","
-            << Fixtures[i].matchdate << "\n";
+    outFile << Fixtures[i].fixture_id << ","
+            << Fixtures[i].opponent << ","
+            << Fixtures[i].matchdate << ","
+            << Fixtures[i].match_stats.gameid << ","
+            << Fixtures[i].match_stats.game_name << "\n";
   }
   outFile.close();
   cout << "\nAll Availiable Fixture data are written to: " << filename << endl;
@@ -239,6 +237,68 @@ int searchForPlayerID(const player players[], int size, int playerID)
     }
   }
   return -1;
+}
+
+Node *findCandidate(Node *head, const int &id)
+{
+  // Returns the node itself, not a copy, so the caller can edit it.
+  Node *cur = head;
+
+  while (cur != nullptr)
+  {
+    if (cur->data.playerid == id)
+    {
+      return cur;
+    }
+    cur = cur->next;
+  }
+
+  return nullptr;
+}
+
+bool addCandidate(Node *&head, const player &p)
+{
+  // Duplicate playerid are refused, otherwise one player gets two rows.
+  if (findCandidate(head, p.playerid) != nullptr)
+  {
+    return false;
+  }
+
+  // New node goes to the front: one step, no other node moves.
+  Node *node = new Node;
+  node->data = p;
+  node->next = head;
+  head = node;
+
+  return true;
+}
+
+bool popCandidate(Node *&head, player &out)
+{
+  if (head == nullptr)
+  {
+    return false;
+  }
+
+  // Copy the record out first, then unlink and free the node.
+  out = head->data;
+
+  Node *old = head;
+  head = head->next;
+  delete old;
+
+  return true;
+}
+
+void clearList(Node *&head)
+{
+  // Take next before delete, otherwise the rest of the list is lost.
+  while (head != nullptr)
+  {
+    Node *next = head->next;
+    delete head;
+    head = next;
+  }
 }
 
 void showMenu()
@@ -275,6 +335,21 @@ void listPlayers(const player Players[], int numPlayers)
   }
 }
 
+void listGames(const game games[], int numGames)
+{
+  // Displays all games currently loaded in the games array
+  if (numGames <= 0)
+  {
+    cout << "No games available.\n";
+    return;
+  }
+
+  for (int i = 0; i < numGames; i++)
+  {
+    cout << games[i].gameid << " | " << games[i].game_name << endl;
+  }
+}
+
 void listFixtures(const fixture Fixtures[], int numFixtures)
 {
   // Displays all fixtures currently loaded in the Fixtures array
@@ -293,11 +368,244 @@ void listFixtures(const fixture Fixtures[], int numFixtures)
   }
 }
 
+void showShortlistMenu()
+{
+  // Displays the Short List - Candidates submenu options
+  cout << "\n===== Short List - Candidates =====\n";
+  cout << "1. Add candidate\n";
+  cout << "2. Review next candidate\n";
+  cout << "3. Show short list\n";
+  cout << "4. Remove candidate\n";
+  cout << "5. Back to main menu\n";
+  cout << "Enter your choice: ";
+}
+
+void showShortList(const Node *head)
+{
+  // Traverses the linked list and prints all candidates
+  if (head == nullptr)
+  {
+    cout << "Short list is empty.\n";
+    return;
+  }
+
+  const Node *cur = head;
+  int idx = 1;
+  while (cur != nullptr)
+  {
+    cout << idx << ". ID: " << cur->data.playerid
+         << " | " << cur->data.gamer_tag
+         << " | Rating: " << cur->data.rating
+         << " | Status: " << cur->data.scout_status << endl;
+    cur = cur->next;
+    idx++;
+  }
+}
+
+bool removeCandidateById(Node *&head, int targetId)
+{
+  // Deletes the node matching targetId (including head node), returns true if removed
+  if (head == nullptr)
+  {
+    return false;
+  }
+
+  if (head->data.playerid == targetId)
+  {
+    Node *old = head;
+    head = head->next;
+    delete old;
+    return true;
+  }
+
+  Node *prev = head;
+  Node *cur = head->next;
+  while (cur != nullptr)
+  {
+    if (cur->data.playerid == targetId)
+    {
+      prev->next = cur->next;
+      delete cur;
+      return true;
+    }
+    prev = cur;
+    cur = cur->next;
+  }
+  return false;
+}
+
+void runShortlistMenu(Node *&head, player Players[], int numPlayers)
+{
+  // Runs the Short List - Candidates submenu while preserving the linked list
+  int subChoice = 0;
+
+  while (subChoice != 5)
+  {
+    showShortlistMenu();
+    if (!(cin >> subChoice))
+    {
+      cin.clear();
+      cin.ignore(10000, '\n');
+      cout << "Invalid input. Please enter a number.\n";
+      continue;
+    }
+
+    switch (subChoice)
+    {
+    case 1:
+    {
+      // 6.1 Add candidate: list Unsigned players, validate via searchForPlayerID, addCandidate
+      cout << "\n--- Unsigned Players ---\n";
+      bool hasUnsigned = false;
+      for (int i = 0; i < numPlayers; i++)
+      {
+        if (Players[i].scout_status == "Unsigned")
+        {
+          cout << "ID: " << Players[i].playerid << " | " << Players[i].gamer_tag
+               << " (" << Players[i].real_name << ") | Rating: " << Players[i].rating << endl;
+          hasUnsigned = true;
+        }
+      }
+      if (!hasUnsigned)
+      {
+        cout << "No unsigned players available.\n";
+        break;
+      }
+
+      int targetId;
+      cout << "Enter PlayerID to add: ";
+      if (!(cin >> targetId))
+      {
+        cin.clear();
+        cin.ignore(10000, '\n');
+        cout << "Invalid PlayerID.\n";
+        break;
+      }
+
+      int idx = searchForPlayerID(Players, numPlayers, targetId);
+      if (idx == -1)
+      {
+        cout << "PlayerID " << targetId << " not found.\n";
+      }
+      else if (Players[idx].scout_status != "Unsigned")
+      {
+        cout << Players[idx].gamer_tag << " is already Signed and cannot be added.\n";
+      }
+      else if (!addCandidate(head, Players[idx]))
+      {
+        cout << Players[idx].gamer_tag << " is already in the short list.\n";
+      }
+      else
+      {
+        cout << "Added " << Players[idx].gamer_tag << " to short list.\n";
+      }
+      break;
+    }
+
+    case 2:
+    {
+      // 6.2 Review next candidate: pop head, print full info, prompt y/n to sign
+      char cont = 'y';
+      while (cont == 'y' || cont == 'Y')
+      {
+        player candidate;
+        if (!popCandidate(head, candidate))
+        {
+          cout << "Short list is empty.\n";
+          break;
+        }
+
+        cout << "\n--- Reviewing Candidate ---\n";
+        cout << "ID: " << candidate.playerid << " | " << candidate.gamer_tag
+             << " (" << candidate.real_name << ")\n"
+             << "Role: " << candidate.current_role
+             << " | Rating: " << candidate.rating
+             << " | WinRate: " << candidate.winRate
+             << " | K/D: " << candidate.kdRatio
+             << " | Status: " << candidate.scout_status << endl;
+
+        char signChoice;
+        cout << "Sign this player? (y/n): ";
+        cin >> signChoice;
+
+        if (signChoice == 'y' || signChoice == 'Y')
+        {
+          int idx = searchForPlayerID(Players, numPlayers, candidate.playerid);
+          if (idx != -1)
+          {
+            Players[idx].scout_status = "Signed";
+          }
+          cout << candidate.gamer_tag << " has been Signed!\n";
+        }
+        else
+        {
+          cout << "Skipped " << candidate.gamer_tag << " (remains Unsigned).\n";
+        }
+
+        if (head == nullptr)
+        {
+          cout << "No more candidates in short list.\n";
+          break;
+        }
+
+        cout << "Continue reviewing next candidate? (y/n): ";
+        cin >> cont;
+      }
+      break;
+    }
+
+    case 3:
+      // 6.3 Show short list
+      showShortList(head);
+      break;
+
+    case 4:
+    {
+      // 6.4 Remove candidate by PlayerID
+      if (head == nullptr)
+      {
+        cout << "Short list is empty.\n";
+        break;
+      }
+
+      int targetId;
+      cout << "Enter PlayerID to remove: ";
+      if (!(cin >> targetId))
+      {
+        cin.clear();
+        cin.ignore(10000, '\n');
+        cout << "Invalid PlayerID.\n";
+        break;
+      }
+
+      if (removeCandidateById(head, targetId))
+      {
+        cout << "Removed candidate with PlayerID " << targetId << ".\n";
+      }
+      else
+      {
+        cout << "Candidate with PlayerID " << targetId << " not found in short list.\n";
+      }
+      break;
+    }
+
+    case 5:
+      // 6.5 Back to main menu (linked list data is preserved)
+      break;
+
+    default:
+      cout << "Invalid choice. Please select 1-5.\n";
+      break;
+    }
+  }
+}
+
 void runMenu(player Players[], int numPlayers, fixture Fixtures[],
              int numFixtures, game games[], int numGames)
 {
   // Runs the main interactive menu loop and dispatches to project functions
   int choice = 0;
+  Node *shortlistHead = nullptr; // Preserved across submenu visits
 
   while (choice != 7)
   {
@@ -312,70 +620,72 @@ void runMenu(player Players[], int numPlayers, fixture Fixtures[],
 
     switch (choice)
     {
-      case 1:
-        // 1. List players
-        listPlayers(Players, numPlayers);
-        break;
+    case 1:
+      // List players
+      listPlayers(Players, numPlayers);
+      break;
 
-      case 2:
-        // 2. List fixtures
+    case 2:
+      // List fixtures
+      listFixtures(Fixtures, numFixtures);
+      break;
+
+    case 3:
+      // Find the best by rating
+      if (numPlayers > 0)
+      {
+        int bestIdx = findBestPlayerIndex(Players, numPlayers);
+        cout << "Best player: " << Players[bestIdx].gamer_tag
+             << " (" << Players[bestIdx].real_name << ") - Rating: "
+             << Players[bestIdx].rating << endl;
+      }
+      else
+      {
+        cout << "No players available.\n";
+      }
+      break;
+
+    case 4:
+      // Sort by game
+      if (numGames > 0)
+      {
+        sortById(games, numGames);
+        cout << "Games sorted by ID:\n";
+        listGames(games, numGames);
+      }
+      else
+      {
+        cout << "No games available.\n";
+      }
+      break;
+
+    case 5:
+      // Sort by fixture
+      if (numFixtures > 0)
+      {
+        sortById(Fixtures, numFixtures);
+        cout << "Fixtures sorted by ID:\n";
         listFixtures(Fixtures, numFixtures);
-        break;
+      }
+      else
+      {
+        cout << "No fixtures available.\n";
+      }
+      break;
 
-      case 3:
-        // 3. Find the best by rating (uses findBestPlayerIndex)
-        if (numPlayers > 0)
-        {
-          int bestIdx = findBestPlayerIndex(Players, numPlayers);
-          cout << "Best player: " << Players[bestIdx].gamer_tag
-               << " (" << Players[bestIdx].real_name << ") - Rating: "
-               << Players[bestIdx].rating << endl;
-        }
-        else
-        {
-          cout << "No players available.\n";
-        }
-        break;
+    case 6:
+      // Shortlist submenu
+      runShortlistMenu(shortlistHead, Players, numPlayers);
+      break;
 
-      case 4:
-        // 4. Sort by game (uses sortById for game[])
-        if (numGames > 0)
-        {
-          sortById(games, numGames);
-          cout << "Games sorted by ID.\n";
-        }
-        else
-        {
-          cout << "No games available.\n";
-        }
-        break;
+    case 7:
+      clearList(shortlistHead);
+      cout << "Exiting menu.\n";
+      break;
 
-      case 5:
-        // 5. Sort by fixture (uses sortById for fixture[])
-        if (numFixtures > 0)
-        {
-          sortById(Fixtures, numFixtures);
-          cout << "Fixtures sorted by ID:\n";
-          listFixtures(Fixtures, numFixtures);
-        }
-        else
-        {
-          cout << "No fixtures available.\n";
-        }
-        break;
-
-      case 6:
-        // 6. Shortlist (display only; implementation to be added later)
-        cout << "Shortlist feature is not implemented yet.\n";
-        break;
-
-      case 7:
-        cout << "Exiting menu.\n";
-        break;
-
-      default:
-        cout << "Invalid choice. Please select 1-7.\n";
-        break;
+    default:
+      cout << "Invalid choice. Please select 1-7.\n";
+      break;
     }
   }
 }

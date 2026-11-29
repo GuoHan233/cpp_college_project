@@ -38,6 +38,12 @@ struct fixture
   game match_stats;
 };
 
+struct Node
+{
+  player data;
+  Node *next;
+};
+
 // recursive
 int findBestPlayerIndex(player team[], int n);
 
@@ -56,9 +62,20 @@ void readingFixturesInputFiles(string filename, fixture Fixtures[],
 
 int searchForPlayerID(const player Players[], int size, int playerID);
 
+// Shortlist linked list
+Node *findCandidate(Node *head, const int &id);
+bool addCandidate(Node *&head, const player &p);
+bool popCandidate(Node *&head, player &out);
+void clearList(Node *&head);
+
 // Menu / user interface
 void showMenu();
 void listPlayers(const player Players[], int numPlayers);
+void listGames(const game games[], int numGames);
 void listFixtures(const fixture Fixtures[], int numFixtures);
+void showShortlistMenu();
+void showShortList(const Node *head);
+bool removeCandidateById(Node *&head, int targetId);
+void runShortlistMenu(Node *&head, player Players[], int numPlayers);
 void runMenu(player Players[], int numPlayers, fixture Fixtures[],
              int numFixtures, game games[], int numGames);
